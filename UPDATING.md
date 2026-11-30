@@ -1,6 +1,6 @@
 # Updating the upstream version
 
-Upstream is the `deluan/navidrome` Docker image, pinned by tag in `startos/manifest/index.ts` (`images.navidrome.source.dockerBuild.buildArgs.IMAGE`) and built through the root `Dockerfile`, which upgrades its CA store.
+Upstream is the `deluan/navidrome` Docker image, pinned by tag in `startos/manifest/index.ts` (`images.navidrome.source.dockerTag`).
 
 ## Determining the upstream version
 
@@ -11,4 +11,4 @@ Upstream is the `deluan/navidrome` Docker image, pinned by tag in `startos/manif
 
 ## Applying the bump
 
-1. Edit `images.navidrome.source.dockerBuild.buildArgs.IMAGE` in `startos/manifest/index.ts` to the new `deluan/navidrome:<tag>`. Update the confirmation-date comment above it.
+1. Edit `images.navidrome.source.dockerTag` in `startos/manifest/index.ts` to the new `deluan/navidrome:<tag>`. Update the confirmation-date comment above it.
