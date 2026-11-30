@@ -134,7 +134,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
               ND_LISTENBRAINZ_BASEURL: `http://${multiScrobblerAddress}/1/`,
             }
           : {}),
-        ND_RECENTLYADDEDBYMODTIME: recentlyAddedByModTime ? 'true' : 'false',
+        ND_RECENTLYADDEDBY: recentlyAddedByModTime ? 'modtime' : 'scan',
         ND_JELLYFIN_ENABLED: jellyfinEnabled ? 'true' : 'false',
         ND_LOGLEVEL: logLevel || 'info',
         ...(scannerSchedule ? { ND_SCANNER_SCHEDULE: scannerSchedule } : {}),

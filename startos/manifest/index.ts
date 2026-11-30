@@ -13,9 +13,9 @@ export const manifest = setupManifest({
   volumes: ['main'],
   images: {
     navidrome: {
-      // Confirmed amd64 + arm64 present 2026-10-07.
+      // Confirmed amd64 + arm64 present 2026-11-30.
       source: {
-        dockerBuild: { buildArgs: { IMAGE: 'deluan/navidrome:0.64.2' } },
+        dockerBuild: { buildArgs: { IMAGE: 'deluan/navidrome:0.65.0' } },
       },
       arch: ['x86_64', 'aarch64'],
     },
