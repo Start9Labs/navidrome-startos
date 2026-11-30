@@ -76,7 +76,7 @@ One model, `store.json`, holding StartOS-side state only. Navidrome's own `navid
 
 Nothing re-asserts a key behind the user's back: the two actions are the only writers, and `main.ts` reads the model reactively, so a save restarts the daemon with the new values. A hand edit of `store.json` survives and takes effect for the same reason — but there is no reason to make one, since both actions cover every field.
 
-The environment variables built from it are consumed by Navidrome **only at launch**, so they are not a live configuration surface. `ND_MUSICFOLDER`, `ND_RECENTLYADDEDBYMODTIME`, `ND_JELLYFIN_ENABLED` and `ND_LOGLEVEL` are always set; `ND_SCANNER_SCHEDULE`, `ND_SESSIONTIMEOUT` and `ND_SMARTPLAYLISTREFRESHDELAY` are set only when their field is non-blank, and `ND_LISTENBRAINZ_ENABLED`/`ND_LISTENBRAINZ_BASEURL` only when scrobbling is on _and_ Multi-Scrobbler's bridge address resolves. An unresolvable dependency drops both variables rather than substituting an address, so Navidrome falls back to its own defaults instead of pointing at a dead endpoint.
+The environment variables built from it are consumed by Navidrome **only at launch**, so they are not a live configuration surface. `ND_MUSICFOLDER`, `ND_RECENTLYADDEDBY`, `ND_JELLYFIN_ENABLED` and `ND_LOGLEVEL` are always set; `ND_SCANNER_SCHEDULE`, `ND_SESSIONTIMEOUT` and `ND_SMARTPLAYLISTREFRESHDELAY` are set only when their field is non-blank, and `ND_LISTENBRAINZ_ENABLED`/`ND_LISTENBRAINZ_BASEURL` only when scrobbling is on _and_ Multi-Scrobbler's bridge address resolves. An unresolvable dependency drops both variables rather than substituting an address, so Navidrome falls back to its own defaults instead of pointing at a dead endpoint.
 
 ## Dependencies
 
@@ -195,7 +195,7 @@ startos_managed_env_vars:
   - ND_MUSICFOLDER
   - ND_LISTENBRAINZ_ENABLED
   - ND_LISTENBRAINZ_BASEURL
-  - ND_RECENTLYADDEDBYMODTIME
+  - ND_RECENTLYADDEDBY
   - ND_JELLYFIN_ENABLED
   - ND_LOGLEVEL
   - ND_SCANNER_SCHEDULE

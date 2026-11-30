@@ -22,7 +22,7 @@ export const inputSpec = InputSpec.of({
   recentlyAddedByModTime: Value.toggle({
     name: i18n('Sort "Recently Added" by File Modification Time'),
     description: i18n(
-      'By default, Navidrome\'s "Recently Added" sorts by when a track was imported into the database. Enable this to sort by the file\'s modification time on disk instead — useful if you\'re importing an existing library and want "recently added" to reflect when the files themselves were added, not when Navidrome scanned them. Sets ND_RECENTLYADDEDBYMODTIME.',
+      'By default, Navidrome\'s "Recently Added" sorts by when a track was imported into the database. Enable this to sort by the file\'s modification time on disk instead — useful if you\'re importing an existing library and want "recently added" to reflect when the files themselves were added, not when Navidrome scanned them. Sets ND_RECENTLYADDEDBY.',
     ),
     default: false,
   }),
