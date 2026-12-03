@@ -9,7 +9,7 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[Navidrome](https://github.com/navidrome/navidrome) is a self-hosted music streaming server with a web player and a Subsonic-compatible API. The one structural difference on StartOS is that Navidrome never owns the music library: `/music` is assembled from read-only mounts of another installed service's data.
+[Navidrome](https://github.com/navidrome/navidrome) is a self-hosted music streaming server with a web player and a Subsonic-compatible API. The one structural difference on StartOS is that Navidrome never owns the music library: `/music` is assembled from read-only mounts of another installed service's data or of a StartOS shared volume.
 
 - **Upstream repo:** <https://github.com/navidrome/navidrome>
 - **Wrapper repo:** <https://github.com/Start9-Community/navidrome-startos>
@@ -53,10 +53,12 @@ The image has no bundled init system, so `runAsInit` is not used.
 
 One volume for Navidrome's own state, plus a music tree that belongs to somebody else.
 
-| Path     | Source                         | Contents                                                                                            |
-| -------- | ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `/data`  | `main` volume                  | SQLite database, cache, generated `navidrome.toml`, `store.json`                                    |
-| `/music` | dependency volumes (read-only) | One subfolder per selected source (`/music/nextexplorer`, `/music/filebrowser`, `/music/nextcloud`) |
+| Path                         | Source                                                             | Contents                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `/data`                      | `main` volume                                                      | SQLite database, cache, generated `navidrome.toml`, `store.json`                                    |
+| `/music`                     | dependency volumes (read-only)                                     | One subfolder per selected source (`/music/nextexplorer`, `/music/filebrowser`, `/music/nextcloud`) |
+| `/music/shared-volume`       | the shared volume selected in **Select Music Sources** (read-only) | The chosen folder of that volume, or the whole volume                                               |
+| `/mnt/volumes/<volume name>` | every granted shared volume (read-only or read/write, as granted)  | The whole volume                                                                                    |
 
 `/music` is **not** a StartOS volume of this package. Each selected source is mounted scoped to a user-chosen subfolder of that dependency's volume, and Navidrome scans `/music` recursively as one library, so multiple sources appear as sibling folders.
 
@@ -65,6 +67,19 @@ The sources differ in what a subfolder path is relative to, which is the single 
 - **NextExplorer** mounts its `data` volume at `/mnt` in its own container and lists each of its immediate subdirectories under Locations, so the path starts with a location name — `Files/Music` for the default `Files` location.
 - **FileBrowser Quantum** mounts its `data` volume 1:1 at `/srv` in its own container, so the path is relative to its storage root directly — `Music`.
 - **Nextcloud** mounts its `nextcloud` volume at its **webroot**, not its data folder, so the path must start with `data/`, then the Nextcloud username, then `files/` — `data/admin/files/Music`. A bare `<username>/files/…` path is missing the `data/` prefix; the bind mount then fails with `mount exited with exit status: 32`, because StartOS creates the mount target but never the source.
+
+### Shared volumes
+
+The manifest declares `sharedVolumes: true`. `main.ts` reads the grants with `sdk.getSharedVolumes(effects).const()`, so granting, revoking, renaming a volume or changing its access restarts Navidrome. Each grant is mounted with `tryMountSharedVolume`; an offline volume is skipped and the daemon still starts.
+
+A granted volume reaches Navidrome in two ways:
+
+- **At `/mnt/volumes/<volume name>`, every grant, read-only or read/write as granted.** This is the path every package uses for a volume. Navidrome does not scan it unless an admin adds it as a library under **Settings → Libraries**.
+- **At `/music/shared-volume`, the one volume chosen in Select Music Sources, always read-only.** `store.json` records the volume by id (`sharedVolumeId`) and the folder in it (`sharedVolumeSubpath`, null for the whole volume). It sits beside the dependency sources in the default library.
+
+The second path carries no volume name, which is how a rename is handled. Navidrome keeps each track under its library id and its path relative to the library root; play counts, ratings, stars, bookmarks and playlist entries hang off that track id. Under `/music/shared-volume` a rename changes neither, so nothing is rewritten. A library added by hand at `/mnt/volumes/<old name>` does see a rename: Navidrome marks its tracks missing until an admin changes the library's path under **Settings → Libraries**. Changing a library's path keeps its id, so every track comes back with its history (library 1, `/music`, is the only one Navidrome refuses to re-path).
+
+Navidrome never writes to a library folder itself: uploaded artist and playlist images go to `/data`. A read/write grant matters only to a Navidrome plugin that an admin has given library filesystem write access, and only for a library under `/mnt/volumes`.
 
 ## File Models
 
@@ -91,7 +106,7 @@ Four, all optional, defined in `startos/dependencies.ts`. Each is enabled only w
 
 The music sources are `exists` rather than `running` because a bind mount reads the volume off disk and never talks to the service. Multi-Scrobbler is `running` with its own health check, because Navidrome submits scrobbles to it over HTTP.
 
-At least one music source must be selected before the daemon will start.
+At least one music source or a granted shared volume must be selected before the daemon will start.
 
 ## Network Access and Interfaces
 
@@ -111,7 +126,7 @@ All are exported from the same `ui` MultiHost origin. They are split into two in
 
 Setup order is the one thing this package constrains, and it runs in the opposite direction from most: the library has to exist before Navidrome will start.
 
-A `critical` task holds the service until **Select Music Sources** names at least one installed source and a subfolder within it. Only then can the daemon start — `main.ts` throws if `store.json` still has no source, since `/music` would be empty.
+A `critical` task holds the service until **Select Music Sources** names at least one installed source and a subfolder within it, or a granted shared volume. Only then can the daemon start — `main.ts` throws if `store.json` still has no source, since `/music` would be empty. A selected shared volume that is offline still counts; one whose grant was revoked does not.
 
 Navidrome's own first-run signup screen is used unchanged. This package generates and stores **no** credential; the admin account is created by the user on first visit to the web interface.
 
@@ -123,7 +138,9 @@ Three, all user-facing. What follows is what the OS metadata cannot carry.
 
 Run it at install, and again whenever the library moves or a source is added. It rewrites `store.json` and restarts the daemon; nothing on disk is touched. Idempotent and safe to repeat.
 
-Before saving, the handler mounts each selected subfolder into a throwaway subcontainer to confirm it exists — a nonexistent path fails the bind mount outright. That turns a typo into an immediate validation error rather than a daemon that starts and then dies. The cost is one short-lived container per selected source, a second or two.
+Before saving, the handler mounts each selected subfolder into a throwaway subcontainer to confirm it exists — a nonexistent path fails the bind mount outright. That turns a typo into an immediate validation error rather than a daemon that starts and then dies. The cost is one short-lived container per selected source, a second or two. A shared volume that is offline cannot be checked; its folder is accepted unchecked.
+
+The **Shared Volume** field lists only the volumes granted to Navidrome, by name, and stores the chosen one's id. With nothing granted, the choice is disabled with a message saying where to grant one. The dependency sources may be left empty when a shared volume is chosen.
 
 ### Configure Navidrome
 
@@ -145,35 +162,35 @@ The imported database records each track by its exact scanned path, so it only l
 
 ## Tasks
 
-One task, raised at install and on any init pass that finds no music source configured.
+Two tasks on the same action, re-evaluated on every init pass and whenever a grant changes.
 
-| Task                                        | Severity   | Raised when                        | Cleared by                                     |
-| ------------------------------------------- | ---------- | ---------------------------------- | ---------------------------------------------- |
-| "Select where your music library is stored" | `critical` | `store.json` has no `mediaSources` | **Select Music Sources** saving a valid source |
+| Task                                                                              | Severity    | Raised when                                                       | Cleared by                                             |
+| --------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------- | ------------------------------------------------------ |
+| "Select where your music library is stored"                                       | `critical`  | no `mediaSources` and no granted selected shared volume           | **Select Music Sources** saving a valid source         |
+| "Navidrome no longer has access to the shared volume selected as a music source…" | `important` | other sources remain, but the selected volume's grant was revoked | granting the volume again, or **Select Music Sources** |
 
 Being `critical`, it suspends the ordinary Start/Stop controls until it is satisfied — which is the intended behavior, since the daemon cannot start without a library anyway. It can return: clearing every source in a later run raises it again on the next init.
 
 ## Health Checks
 
-One check, on the only daemon.
+| Check            | Displayed        | Method                                                                                                                                                 |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `navidrome`      | "Web Interface"  | Port 4533 is listening                                                                                                                                 |
+| `shared-volumes` | "Shared Volumes" | Present only while a volume is granted. Lists the volumes mounted under `/mnt/volumes`, or fails naming those that were offline when Navidrome started |
 
-| Check       | Displayed       | Method                 |
-| ----------- | --------------- | ---------------------- |
-| `navidrome` | "Web Interface" | Port 4533 is listening |
-
-It is a port check, not an HTTP check, so it reports ready as soon as Navidrome binds — before the first library scan finishes. A green check with an empty library is therefore normal on a fresh install; watch the Logs tab for scan progress. A check that never goes green means the daemon died at startup, and the usual cause is a music source whose mount failed or a malformed `ND_*` value.
+The Web Interface check is a port check, not an HTTP check, so it reports ready as soon as Navidrome binds — before the first library scan finishes. A green check with an empty library is therefore normal on a fresh install; watch the Logs tab for scan progress. A check that never goes green means the daemon died at startup, and the usual cause is a music source whose mount failed or a malformed `ND_*` value.
 
 ## Backups and Restore
 
 The `main` volume is copied wholesale — `sdk.Backups.ofVolumes('main')`. That captures the database, the cache, and `store.json`, so the media-source selection and every setting survive a restore.
 
-The music library is **not** backed up, because it is not this package's data. Restoring Navidrome onto a server whose NextExplorer, FileBrowser Quantum or Nextcloud has not also been restored gives you a database full of tracks whose files are missing; restore the source service first. No custom `restoreInit` logic runs beyond the SDK default.
+The music library is **not** backed up, because it is not this package's data. Restoring Navidrome onto a server whose NextExplorer, FileBrowser Quantum or Nextcloud has not also been restored gives you a database full of tracks whose files are missing; restore the source service first. A shared volume is not part of Navidrome's backup either: back it up as its own item in a StartOS backup. A restored volume is a new copy with a new id and no grants, so grant it to Navidrome again and select it in **Select Music Sources**. No custom `restoreInit` logic runs beyond the SDK default.
 
 ## Limitations and Differences
 
-1. **The library must live in NextExplorer, FileBrowser Quantum or Nextcloud.** A StartOS package cannot mount an arbitrary host path, so there is no way to point Navidrome at anything else.
-2. **`/music` is read-only**, so Navidrome cannot write embedded tags, rename files, or fix permissions — matching upstream's own read-only-mount recommendation. Manage the files from the source service.
-3. **Navidrome's multi-library feature is not configured here.** Every mounted source lands in the single default library as sibling folders. Additional libraries can still be added from Navidrome's own Settings → Libraries.
+1. **The library must live in NextExplorer, FileBrowser Quantum, Nextcloud or a StartOS shared volume.** A StartOS package cannot mount an arbitrary host path, so there is no way to point Navidrome at anything else. Only one shared volume can be a music source in the default library; other granted volumes are added as libraries in Navidrome itself.
+2. **`/music` is read-only, a shared volume included**, so Navidrome cannot write embedded tags, rename files, or fix permissions — matching upstream's own read-only-mount recommendation. Manage the files from the source service.
+3. **Navidrome's multi-library feature is not configured here.** Every mounted source lands in the single default library as sibling folders. Additional libraries can still be added from Navidrome's own Settings → Libraries, for example at `/mnt/volumes/<volume name>`.
 
 ---
 
@@ -189,6 +206,9 @@ subcontainers:
   - navidrome-sub # the only container
 volumes:
   main: /data # /music is dependency-mounted, not a volume of this package
+shared_volumes:
+  - /mnt/volumes/<name> # every grant, read-only or read/write as granted
+  - /music/shared-volume # the selected volume and folder, read-only
 file_models:
   - /data/store.json
 startos_managed_env_vars:
@@ -216,6 +236,8 @@ actions:
   - import-database
 tasks:
   - { action: media-sources, severity: critical }
+  - { action: media-sources, severity: important } # selected shared volume revoked
 health_checks:
   - navidrome # displayed "Web Interface"
+  - shared-volumes # only while a volume is granted
 ```

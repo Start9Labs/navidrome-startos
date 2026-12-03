@@ -10,7 +10,13 @@ import { stagedPrefix } from './actions/importDatabase'
 import { store } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
-import { uiPort } from './utils'
+import {
+  hasMusicSource,
+  selectedSharedVolume,
+  sharedVolumeMusicPath,
+  sharedVolumePath,
+  uiPort,
+} from './utils'
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting Navidrome!'))
@@ -22,6 +28,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     }
   }
 
+  const stored = await store.read().const(effects)
   const {
     mediaSources,
     nextexplorerSubpath,
@@ -34,7 +41,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
     logLevel,
     sessionTimeout,
     smartPlaylistRefreshDelay,
-  } = (await store.read().const(effects)) || {}
+    sharedVolumeSubpath,
+  } = stored || {}
+
+  // Granting, revoking, renaming or changing a shared volume re-runs main.
+  const grants = await sdk.getSharedVolumes(effects).const()
 
   // Resolves to null when Multi-Scrobbler is absent or stopped; the env vars
   // below are then omitted rather than pointed at a fabricated address.
@@ -49,7 +60,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
         .const()
     : null
 
-  if (!mediaSources?.length) {
+  if (!hasMusicSource(stored, grants)) {
     throw new Error(i18n('No music source selected'))
   }
 
@@ -63,7 +74,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // Navidrome scans /music recursively as one library, so each source becomes a
   // sibling folder under it. The media-sources action requires a subpath for
   // every selected source, so a null here means store.json was hand-edited.
-  if (mediaSources.includes('nextexplorer')) {
+  if (mediaSources?.includes('nextexplorer')) {
     if (!nextexplorerSubpath) {
       throw new Error(
         i18n(
@@ -80,7 +91,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
   }
 
-  if (mediaSources.includes('filebrowser')) {
+  if (mediaSources?.includes('filebrowser')) {
     if (!filebrowserSubpath) {
       throw new Error(
         i18n(
@@ -97,7 +108,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
   }
 
-  if (mediaSources.includes('nextcloud')) {
+  if (mediaSources?.includes('nextcloud')) {
     if (!nextcloudSubpath) {
       throw new Error(
         i18n(
@@ -114,44 +125,96 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
   }
 
-  return sdk.Daemons.of(effects).addDaemon('navidrome', {
-    subcontainer: sdk.SubContainer.of(
-      effects,
-      { imageId: 'navidrome' },
-      mounts,
-      'navidrome-sub',
-    ),
-    exec: {
-      command: sdk.useEntrypoint(),
-      env: {
-        // Must stay equal to the /music mountpoint the mounts above are built against.
-        ND_MUSICFOLDER: '/music',
-        ...(multiScrobblerAddress
-          ? {
-              ND_LISTENBRAINZ_ENABLED: 'true',
-              // The /1/ suffix mirrors listenbrainz.org's own API base path,
-              // which is what Navidrome appends its endpoints to.
-              ND_LISTENBRAINZ_BASEURL: `http://${multiScrobblerAddress}/1/`,
-            }
-          : {}),
-        ND_RECENTLYADDEDBY: recentlyAddedByModTime ? 'modtime' : 'scan',
-        ND_JELLYFIN_ENABLED: jellyfinEnabled ? 'true' : 'false',
-        ND_LOGLEVEL: logLevel || 'info',
-        ...(scannerSchedule ? { ND_SCANNER_SCHEDULE: scannerSchedule } : {}),
-        ...(sessionTimeout ? { ND_SESSIONTIMEOUT: sessionTimeout } : {}),
-        ...(smartPlaylistRefreshDelay
-          ? { ND_SMARTPLAYLISTREFRESHDELAY: smartPlaylistRefreshDelay }
-          : {}),
+  const subcontainer = sdk.SubContainer.of(
+    effects,
+    { imageId: 'navidrome' },
+    mounts,
+    'navidrome-sub',
+  )
+
+  const musicVolume = selectedSharedVolume(stored, grants)
+  const unavailable = new Set<string>()
+  for (const { id, name, readonly } of grants) {
+    const outcome = await subcontainer.tryMountSharedVolume({
+      id,
+      mountpoint: sharedVolumePath(name),
+      readonly,
+    })
+    if (outcome.kind === 'unavailable') unavailable.add(name)
+  }
+  if (musicVolume) {
+    const outcome = await subcontainer.tryMountSharedVolume({
+      id: musicVolume.id,
+      mountpoint: sharedVolumeMusicPath,
+      subpath: sharedVolumeSubpath ?? null,
+      readonly: true,
+    })
+    if (outcome.kind === 'unavailable') unavailable.add(musicVolume.name)
+  }
+  const available = grants
+    .map(({ name }) => name)
+    .filter((name) => !unavailable.has(name))
+
+  return sdk.Daemons.of(effects)
+    .addDaemon('navidrome', {
+      subcontainer,
+      exec: {
+        command: sdk.useEntrypoint(),
+        env: {
+          // Must stay equal to the /music mountpoint the mounts above are built against.
+          ND_MUSICFOLDER: '/music',
+          ...(multiScrobblerAddress
+            ? {
+                ND_LISTENBRAINZ_ENABLED: 'true',
+                // The /1/ suffix mirrors listenbrainz.org's own API base path,
+                // which is what Navidrome appends its endpoints to.
+                ND_LISTENBRAINZ_BASEURL: `http://${multiScrobblerAddress}/1/`,
+              }
+            : {}),
+          ND_RECENTLYADDEDBY: recentlyAddedByModTime ? 'modtime' : 'scan',
+          ND_JELLYFIN_ENABLED: jellyfinEnabled ? 'true' : 'false',
+          ND_LOGLEVEL: logLevel || 'info',
+          ...(scannerSchedule ? { ND_SCANNER_SCHEDULE: scannerSchedule } : {}),
+          ...(sessionTimeout ? { ND_SESSIONTIMEOUT: sessionTimeout } : {}),
+          ...(smartPlaylistRefreshDelay
+            ? { ND_SMARTPLAYLISTREFRESHDELAY: smartPlaylistRefreshDelay }
+            : {}),
+        },
       },
-    },
-    ready: {
-      display: i18n('Web Interface'),
-      fn: () =>
-        sdk.healthCheck.checkPortListening(effects, uiPort, {
-          successMessage: i18n('The web interface is ready'),
-          errorMessage: i18n('The web interface is not ready'),
-        }),
-    },
-    requires: [],
-  })
+      ready: {
+        display: i18n('Web Interface'),
+        fn: () =>
+          sdk.healthCheck.checkPortListening(effects, uiPort, {
+            successMessage: i18n('The web interface is ready'),
+            errorMessage: i18n('The web interface is not ready'),
+          }),
+      },
+      requires: [],
+    })
+    .addHealthCheck('shared-volumes', () =>
+      grants.length
+        ? {
+            ready: {
+              display: i18n('Shared Volumes'),
+              gracePeriod: 0,
+              trigger: sdk.trigger.onceTrigger,
+              fn: () =>
+                unavailable.size
+                  ? {
+                      result: 'failure' as const,
+                      message: i18n('Not available: ${names}', {
+                        names: [...unavailable].join(', '),
+                      }),
+                    }
+                  : {
+                      result: 'success' as const,
+                      message: i18n('Available under /mnt/volumes: ${names}', {
+                        names: available.join(', '),
+                      }),
+                    },
+            },
+            requires: [],
+          }
+        : null,
+    )
 })
