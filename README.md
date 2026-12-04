@@ -75,7 +75,7 @@ The manifest declares `sharedVolumes: true`. `main.ts` reads the grants with `sd
 A granted volume reaches Navidrome in two ways:
 
 - **At `/mnt/volumes/<volume name>`, every grant, read-only or read/write as granted.** This is the path every package uses for a volume. Navidrome does not scan it unless an admin adds it as a library under **Settings → Libraries**.
-- **At `/music/shared-volume/<key>`, the selected volume and folder, always read-only.** `store.json` records the volume by id (`sharedVolumeId`) and the folder in it (`sharedVolumeSubpath`, null for the whole volume). The mount key is a hash of the id and normalized folder path.
+- **At `/music/shared-volume/<key>`, the selected volume and folder, always read-only.** `store.json` records the volume by id (`sharedVolumeId`) and the folder in it (`sharedVolumeSubpath`, null for the whole volume). The mount key is the first 16 hex digits of a SHA-256 hash of the id and normalized folder path; folder-browsing clients show it as the folder name.
 
 Navidrome keys tracks by library id and path relative to the library root. The name of the volume is not part of the mount key, so a rename preserves track paths. A different volume or folder gets a different key rather than reusing track paths for unrelated files.
 

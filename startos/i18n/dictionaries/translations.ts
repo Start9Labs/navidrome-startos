@@ -262,7 +262,7 @@ export default {
     23: "Le fichier de base de données SQLite de Navidrome, généralement nommé navidrome.db, provenant du volume de données d'une autre instance.",
     24: 'Importer une base de données existante',
     25: 'Remplace la base de données de Navidrome par un fichier navidrome.db précédemment exporté.',
-    26: "Cela remplace définitivement la base de données actuelle et ne peut pas être annulé. Navidrome associe les pistes à leur bibliothèque et à leur chemin relatif. Utilisez les mêmes sources de musique que dans l’ancienne base, y compris le volume partagé et le dossier, pas seulement le même nom de dossier. Des chemins différents peuvent laisser des pistes importées marquées comme manquantes.",
+    26: 'Cela remplace définitivement la base de données actuelle et ne peut pas être annulé. Navidrome associe les pistes à leur bibliothèque et à leur chemin relatif. Utilisez les mêmes sources de musique que dans l’ancienne base, y compris le volume partagé et le dossier, pas seulement le même nom de dossier. Des chemins différents peuvent laisser des pistes importées marquées comme manquantes.',
     27: 'Scrobbler vers Multi-Scrobbler',
     28: "Fait pointer l'intégration ListenBrainz de Navidrome vers l'adresse de pont de la dépendance Multi-Scrobbler, afin que chaque lecture y soit scrobblée. Nécessite que Multi-Scrobbler soit installé.",
     29: 'Configurer Navidrome',

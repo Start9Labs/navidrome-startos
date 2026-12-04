@@ -44,7 +44,7 @@ export function sharedVolumeMusicPath(
   subpath: string | null,
 ): string {
   const source = JSON.stringify([id, sharedVolumeFolder(subpath)])
-  const key = createHash('sha256').update(source).digest('hex')
+  const key = createHash('sha256').update(source).digest('hex').slice(0, 16)
   return `/music/shared-volume/${key}`
 }
 
