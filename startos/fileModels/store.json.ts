@@ -8,6 +8,9 @@ const shape = z.looseObject({
   nextexplorerSubpath: z.string().nullable().catch(null),
   filebrowserSubpath: z.string().nullable().catch(null),
   nextcloudSubpath: z.string().nullable().catch(null),
+  // A shared volume's stable id; its name can change.
+  sharedVolumeId: z.string().nullable().catch(null),
+  sharedVolumeSubpath: z.string().nullable().catch(null),
   scrobbleToMultiScrobbler: z.boolean().catch(false),
   recentlyAddedByModTime: z.boolean().catch(false),
   scannerSchedule: z.string().nullable().catch(null),

@@ -17,7 +17,7 @@ const dict = {
   'FileBrowser Quantum': 9,
   Nextcloud: 10,
   'Select Music Sources': 11,
-  'Service(s) Navidrome uses to access your music library': 12,
+  'Service(s) or shared volume Navidrome uses to access your music library': 12,
   'Select where your music library is stored': 13,
   // actions/mediaSources.ts
   'FileBrowser Quantum Subfolder': 14,
@@ -34,7 +34,7 @@ const dict = {
   "Navidrome's SQLite database file, usually named navidrome.db, taken from another instance's data volume.": 23,
   'Import Existing Database': 24,
   "Replace Navidrome's database with a previously exported navidrome.db file.": 25,
-  'This permanently replaces the current database and cannot be undone. Navidrome stores each track under the exact path it was scanned at — the imported database only matches your library if the NextExplorer / FileBrowser Quantum / Nextcloud subfolder(s) configured in Select Music Sources are identical to the ones the source instance used. A mismatch will not corrupt anything, but tracks will show as missing until you re-scan.': 26,
+  'This permanently replaces the current database and cannot be undone. Navidrome matches tracks by library and relative path. Match the music sources used by the old database, including the shared volume and folder, not just the folder name. Different paths can leave imported tracks marked as missing.': 26,
   // actions/settings.ts
   'Scrobble to Multi-Scrobbler': 27,
   "Point Navidrome's ListenBrainz integration at the Multi-Scrobbler dependency's bridge address, so every play is scrobbled there. Requires Multi-Scrobbler to be installed.": 28,
@@ -71,11 +71,27 @@ const dict = {
   "Enable Navidrome's Jellyfin API so Jellyfin-compatible music clients can connect. Experimental upstream. Sets ND_JELLYFIN_ENABLED.": 54,
   'Jellyfin API': 55,
   'Jellyfin-compatible API for Jellyfin music clients': 56,
-  "Where your music library is stored. Pick one or more; each is mounted read-only and appears as its own folder in Navidrome's library.\n- NextExplorer: a folder in one of NextExplorer's locations\n- FileBrowser Quantum: a folder in FileBrowser Quantum's storage\n- Nextcloud: a folder in a Nextcloud user's files": 57,
+  "Where your music library is stored. Pick one or more, or a shared volume below; each is mounted read-only and appears as its own folder in Navidrome's library.\n- NextExplorer: a folder in one of NextExplorer's locations\n- FileBrowser Quantum: a folder in FileBrowser Quantum's storage\n- Nextcloud: a folder in a Nextcloud user's files": 57,
   // actions/settings.ts
   'Smart Playlist Refresh Delay': 58,
   'How long a smart playlist keeps its track list before Navidrome re-evaluates it. Raise this (e.g. "24h") so playlists sorted by random stay the same between client syncs instead of reshuffling. Only s (seconds), m (minutes), or h (hours) are accepted. Maximum 2562047h47m16s. Leave blank to use Navidrome\'s own default (5s). Sets ND_SMARTPLAYLISTREFRESHDELAY.': 59,
   'Must be a duration using s, m, or h, no greater than 2562047h47m16s.': 60,
+  // actions/mediaSources.ts, init/taskSelectMediaSources.ts, main.ts
+  'Shared Volume': 61,
+  "A StartOS shared volume to read music from. The chosen folder is mounted read-only under shared-volume in Navidrome's library. Only volumes Navidrome has access to can be chosen; give it access under Shared Volumes in StartOS.": 62,
+  None: 63,
+  'Shared volume': 64,
+  Volume: 65,
+  'Navidrome has no access to a shared volume yet. Give it access under Shared Volumes in StartOS, then run this action again.': 66,
+  'Shared Volume Subfolder': 67,
+  'Folder on the shared volume to scan for music, relative to its root (e.g. "music"). Leave blank to scan the whole volume.': 68,
+  'Navidrome has no access to that shared volume. Give it access under Shared Volumes in StartOS, then run this action again.': 69,
+  'Select at least one music source, or a shared volume.': 70,
+  'Navidrome no longer has access to the shared volume selected as a music source. Give it access again under Shared Volumes in StartOS, or select another source.': 71,
+  'Shared Volumes': 72,
+  'Not available: ${names}': 73,
+  'Available under /mnt/volumes: ${names}': 74,
+  'Music folder not mounted on ${name}. Check the folder in Select Music Sources.': 75,
 } as const
 
 /**

@@ -10,11 +10,11 @@
 
 Navidrome exposes two interfaces on the service page: a **Web Interface** for the browser-based player, and a **Subsonic API** URL you paste into any Subsonic-compatible app instead.
 
-Your music library isn't stored directly by this package — Navidrome reads it from another service you already have installed (NextExplorer, FileBrowser Quantum or Nextcloud), mounted read-only. You choose which one(s) with the **Select Music Sources** action.
+Your music library isn't stored directly by this package — Navidrome reads it from another service you already have installed (NextExplorer, FileBrowser Quantum or Nextcloud) or from a StartOS shared volume, mounted read-only. You choose which with the **Select Music Sources** action.
 
 ## Getting set up
 
-1. Install NextExplorer (recommended), FileBrowser Quantum and/or Nextcloud from the StartOS marketplace first, and upload your music files there.
+1. Install NextExplorer (recommended), FileBrowser Quantum and/or Nextcloud from the StartOS marketplace first, and upload your music files there. To use a StartOS shared volume instead, see [Reading music from a shared volume](#reading-music-from-a-shared-volume).
 2. Open Navidrome. A task will prompt you to run **Select Music Sources** — choose one or more services as the source of your library, and for each one, type the subfolder where your music lives. Only that subfolder is mounted — Navidrome does not see the rest of that service's storage.
    - **NextExplorer**: start with one of its locations, e.g. `Files/Music`.
    - **FileBrowser Quantum**: relative to its storage root, e.g. `Music`.
@@ -37,11 +37,32 @@ Copy this interface's URL into a Subsonic-compatible client (most mobile and des
 
 Run this again any time you want to add or change which service(s) Navidrome reads your library from, or the subfolder within them. Navidrome restarts on its own to pick up the change.
 
+### Reading music from a shared volume
+
+A shared volume is a folder StartOS manages outside any one service — on your server's drive, an external drive, or a network share — so several services, and other devices, can use the same files. If Lidarr keeps your music library on a shared volume, Navidrome can play it from there.
+
+1. In StartOS, give Navidrome access to the volume, under **Shared Volumes** on this service's page or in the system's shared volume settings. **Read-only** access is enough.
+2. Run **Select Music Sources**. Under **Shared Volume**, choose **Shared volume**, pick the volume, and type the folder your music is in, such as `music`. Leave the folder blank to scan the whole volume. You don't need to select any of the services above.
+3. Navidrome restarts and scans the folder. Look for it under `shared-volume` in your library.
+
+Things to know:
+
+- **Choose the music folder, not the whole volume, if downloads are on it too.** Otherwise Navidrome lists unfinished and duplicate downloads as well.
+- **Renaming the volume is safe.** Your play counts, ratings, favourites and playlists stay as they were.
+- **Changing a volume's access, or renaming it, restarts Navidrome**, which takes a few seconds.
+- **Navidrome never changes the files on a volume.** It reads your music the same way with read-only and read/write access. Read/write only matters if you install a Navidrome plugin and allow it to write to a library.
+- **If the volume is offline** — an unplugged drive, a network share that is down — Navidrome keeps running and the **Shared Volumes** health check names it. Its tracks show as missing until the volume is back, and keep their history.
+- **If a volume is mounted but its music folder is missing**, check the folder in **Select Music Sources**. Navidrome keeps serving the other sources.
+- **If you remove Navidrome's access**, a task asks you to give it back or choose another source.
+- **Back the volume up separately.** A backup of Navidrome does not include the files on a shared volume; include the volume itself when you create a StartOS backup.
+
+Every volume Navidrome has access to is also available inside Navidrome at `/mnt/volumes/<volume name>`. You can add one there as an extra library under **Settings → Libraries** in Navidrome. A library added this way follows the volume's name: after a rename, edit the existing library's path to the new name. Do this before reusing the old name, or Navidrome may scan the other volume into that library.
+
 ### Import Existing Database
 
 If you're moving from another Navidrome instance (StartOS or otherwise), you can upload its `navidrome.db` file to replace this instance's database instead of rescanning from scratch — your library, playlists, users, and play history all carry over.
 
-The service must be **stopped** to run this action. Before running it, make sure the NextExplorer/FileBrowser Quantum/Nextcloud subfolder(s) set in **Select Music Sources** are identical to the ones the source instance used — Navidrome's database records each track by its exact scanned path, so a different subfolder means the imported database won't match what's mounted here, and tracks will show as missing until you rescan. This does not corrupt anything; it's recoverable by re-running **Select Music Sources** with the matching paths, or by rescanning.
+Stop Navidrome before importing. Use the same folders and sources as the old library when possible. Choosing a different shared volume or folder changes the track paths in Navidrome, even if the new volume or folder has the same name. Tracks with different paths may be marked missing after import; rescan to index the current folders.
 
 ### Configure Navidrome
 
@@ -68,4 +89,6 @@ Multi-Scrobbler's admin login doesn't affect this: Navidrome sends to an address
 
 ## Limitations
 
-Because your music is mounted read-only from another service, Navidrome cannot write tag edits, rename files, or fix file permissions on your library — manage the files themselves from NextExplorer, FileBrowser Quantum or Nextcloud directly.
+Because your music is mounted read-only, Navidrome cannot write tag edits, rename files, or fix file permissions on your library — manage the files themselves from NextExplorer, FileBrowser Quantum, Nextcloud, or whatever else uses your shared volume.
+
+Only one shared volume can be chosen in **Select Music Sources**. Add others as libraries in Navidrome, as described above.

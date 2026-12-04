@@ -11,6 +11,7 @@ export const manifest = setupManifest({
   donationUrl: 'https://github.com/sponsors/deluan',
   description: { short, long },
   volumes: ['main'],
+  sharedVolumes: true,
   images: {
     navidrome: {
       // Confirmed amd64 + arm64 present 2026-11-30.
