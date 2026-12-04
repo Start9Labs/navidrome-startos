@@ -57,7 +57,7 @@ One volume for Navidrome's own state, plus a music tree that belongs to somebody
 | ---------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `/data`                      | `main` volume                                                      | SQLite database, cache, generated `navidrome.toml`, `store.json`                                    |
 | `/music`                     | dependency volumes (read-only)                                     | One subfolder per selected source (`/music/nextexplorer`, `/music/filebrowser`, `/music/nextcloud`) |
-| `/music/shared-volume`       | the shared volume selected in **Select Music Sources** (read-only) | The chosen folder of that volume, or the whole volume                                               |
+| `/music/shared-volume/<key>` | the shared volume selected in **Select Music Sources** (read-only) | The chosen folder of that volume, or the whole volume                                               |
 | `/mnt/volumes/<volume name>` | every granted shared volume (read-only or read/write, as granted)  | The whole volume                                                                                    |
 
 `/music` is **not** a StartOS volume of this package. Each selected source is mounted scoped to a user-chosen subfolder of that dependency's volume, and Navidrome scans `/music` recursively as one library, so multiple sources appear as sibling folders.
@@ -75,9 +75,11 @@ The manifest declares `sharedVolumes: true`. `main.ts` reads the grants with `sd
 A granted volume reaches Navidrome in two ways:
 
 - **At `/mnt/volumes/<volume name>`, every grant, read-only or read/write as granted.** This is the path every package uses for a volume. Navidrome does not scan it unless an admin adds it as a library under **Settings → Libraries**.
-- **At `/music/shared-volume`, the one volume chosen in Select Music Sources, always read-only.** `store.json` records the volume by id (`sharedVolumeId`) and the folder in it (`sharedVolumeSubpath`, null for the whole volume). It sits beside the dependency sources in the default library.
+- **At `/music/shared-volume/<key>`, the selected volume and folder, always read-only.** `store.json` records the volume by id (`sharedVolumeId`) and the folder in it (`sharedVolumeSubpath`, null for the whole volume). The mount key is a hash of the id and normalized folder path.
 
-The second path carries no volume name, which is how a rename is handled. Navidrome keeps each track under its library id and its path relative to the library root; play counts, ratings, stars, bookmarks and playlist entries hang off that track id. Under `/music/shared-volume` a rename changes neither, so nothing is rewritten. A library added by hand at `/mnt/volumes/<old name>` does see a rename: Navidrome marks its tracks missing until an admin changes the library's path under **Settings → Libraries**. Changing a library's path keeps its id, so every track comes back with its history (library 1, `/music`, is the only one Navidrome refuses to re-path).
+Navidrome keys tracks by library id and path relative to the library root. The name of the volume is not part of the mount key, so a rename preserves track paths. A different volume or folder gets a different key rather than reusing track paths for unrelated files.
+
+A library added by hand at `/mnt/volumes/<old name>` follows the name. Change its path under **Settings → Libraries** after a rename, before reusing the old volume name. Updating the root of the existing library preserves its id and relative track paths.
 
 Navidrome never writes to a library folder itself: uploaded artist and playlist images go to `/data`. A read/write grant matters only to a Navidrome plugin that an admin has given library filesystem write access, and only for a library under `/mnt/volumes`.
 
@@ -140,7 +142,7 @@ Run it at install, and again whenever the library moves or a source is added. It
 
 Before saving, the handler mounts each selected subfolder into a throwaway subcontainer to confirm it exists — a nonexistent path fails the bind mount outright. That turns a typo into an immediate validation error rather than a daemon that starts and then dies. The cost is one short-lived container per selected source, a second or two. A shared volume that is offline cannot be checked; its folder is accepted unchecked.
 
-The **Shared Volume** field lists only the volumes granted to Navidrome, by name, and stores the chosen one's id. With nothing granted, the choice is disabled with a message saying where to grant one. The dependency sources may be left empty when a shared volume is chosen.
+The **Shared Volume** field lists only the volumes granted to Navidrome, by name, and stores the chosen one's id. With nothing granted, the choice is disabled with a message saying where to grant one. If a grant was revoked, the picker leaves the volume blank rather than substituting another grant. The dependency sources may be left empty when a shared volume is chosen.
 
 ### Configure Navidrome
 
@@ -158,27 +160,27 @@ For migrating from another Navidrome instance instead of rescanning. Runs only w
 
 StartOS uploads each file to a distinct `/data/navidrome.db.import-<uuid>` path before the handler runs (no size limit), keeping concurrent forms' uploads isolated; one left behind by an abandoned import is deleted the next time Navidrome starts. The handler checks the SQLite header — deleting the staged file and failing if it doesn't match — then renames it over `/data/navidrome.db` and deletes any stale `navidrome.db-wal` / `navidrome.db-shm`, so SQLite cannot replay a WAL log belonging to the previous database. Upload time scales with the file; a large library's database runs to hundreds of megabytes.
 
-The imported database records each track by its exact scanned path, so it only lines up if the subfolders configured in **Select Music Sources** match the source instance's. A mismatch is not destructive — tracks show as missing until a rescan.
+Imported tracks match directly when the library and relative track paths match the original. For the package-managed shared volume source that includes the mount key: selecting a restored volume with a new id yields different track paths, even with the original folder name.
 
 ## Tasks
 
-Two tasks on the same action, re-evaluated on every init pass and whenever a grant changes.
+The task targets the same action at either severity. Init reevaluates it when the music selection or grants change.
 
 | Task                                                                              | Severity    | Raised when                                                       | Cleared by                                             |
 | --------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------- | ------------------------------------------------------ |
-| "Select where your music library is stored"                                       | `critical`  | no `mediaSources` and no granted selected shared volume           | **Select Music Sources** saving a valid source         |
+| "Select where your music library is stored"                                       | `critical`  | no `mediaSources` and no granted selected shared volume           | saving a valid source or restoring the selected volume's grant |
 | "Navidrome no longer has access to the shared volume selected as a music source…" | `important` | other sources remain, but the selected volume's grant was revoked | granting the volume again, or **Select Music Sources** |
 
-Being `critical`, it suspends the ordinary Start/Stop controls until it is satisfied — which is the intended behavior, since the daemon cannot start without a library anyway. It can return: clearing every source in a later run raises it again on the next init.
+The `critical` task suspends the ordinary Start/Stop controls until Navidrome has a selected source again.
 
 ## Health Checks
 
 | Check            | Displayed        | Method                                                                                                                                                 |
 | ---------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `navidrome`      | "Web Interface"  | Port 4533 is listening                                                                                                                                 |
-| `shared-volumes` | "Shared Volumes" | Present only while a volume is granted. Lists the volumes mounted under `/mnt/volumes`, or fails naming those that were offline when Navidrome started |
+| `shared-volumes` | "Shared Volumes" | While any grant exists, names the mounted and unavailable volumes. A missing selected folder is reported separately from its volume's mount. |
 
-The Web Interface check is a port check, not an HTTP check, so it reports ready as soon as Navidrome binds — before the first library scan finishes. A green check with an empty library is therefore normal on a fresh install; watch the Logs tab for scan progress. A check that never goes green means the daemon died at startup, and the usual cause is a music source whose mount failed or a malformed `ND_*` value.
+The Web Interface check is a port check, not an HTTP check, so it reports ready as soon as Navidrome binds — before the first library scan finishes. A green check with an empty library is therefore normal on a fresh install; watch the Logs tab for scan progress. A Web Interface check that never goes green means Navidrome never bound its port. If Shared Volumes reports a missing music folder on a mounted volume, correct the folder in **Select Music Sources** or restore it and restart Navidrome. Other sources stay mounted.
 
 ## Backups and Restore
 
@@ -190,7 +192,7 @@ The music library is **not** backed up, because it is not this package's data. R
 
 1. **The library must live in NextExplorer, FileBrowser Quantum, Nextcloud or a StartOS shared volume.** A StartOS package cannot mount an arbitrary host path, so there is no way to point Navidrome at anything else. Only one shared volume can be a music source in the default library; other granted volumes are added as libraries in Navidrome itself.
 2. **`/music` is read-only, a shared volume included**, so Navidrome cannot write embedded tags, rename files, or fix permissions — matching upstream's own read-only-mount recommendation. Manage the files from the source service.
-3. **Navidrome's multi-library feature is not configured here.** Every mounted source lands in the single default library as sibling folders. Additional libraries can still be added from Navidrome's own Settings → Libraries, for example at `/mnt/volumes/<volume name>`.
+3. **Navidrome's multi-library feature is not configured here.** Sources chosen in **Select Music Sources** appear under the default library. Additional libraries can still be added from Navidrome's own Settings → Libraries, for example at `/mnt/volumes/<volume name>`.
 
 ---
 
@@ -208,7 +210,7 @@ volumes:
   main: /data # /music is dependency-mounted, not a volume of this package
 shared_volumes:
   - /mnt/volumes/<name> # every grant, read-only or read/write as granted
-  - /music/shared-volume # the selected volume and folder, read-only
+  - /music/shared-volume/<key> # the selected volume and folder, read-only
 file_models:
   - /data/store.json
 startos_managed_env_vars:

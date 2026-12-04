@@ -1,4 +1,7 @@
 import type { T } from '@start9labs/start-sdk'
+import { createHash } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import { posix } from 'node:path'
 import type { StoreType } from './fileModels/store.json'
 
 // Navidrome's web/API port — fixed by the upstream image (ND_PORT default), not user-configurable.
@@ -31,30 +34,45 @@ export function isValidGoDuration(value: string): boolean {
 // packages that use the volume. A rename moves it.
 export const sharedVolumePath = (name: string) => `/mnt/volumes/${name}`
 
-// Where the selected shared volume's subfolder joins Navidrome's library. It
-// carries no volume name, so a rename leaves every track's path unchanged.
-export const sharedVolumeMusicPath = '/music/shared-volume'
+function sharedVolumeFolder(subpath: string | null): string {
+  return posix.normalize(`/${subpath ?? ''}`).replace(/\/$/, '')
+}
 
-/** The granted volume selected as a music source; null while it is not granted. */
+// Navidrome track paths distinguish sources and survive volume renames.
+export function sharedVolumeMusicPath(
+  id: string,
+  subpath: string | null,
+): string {
+  const source = JSON.stringify([id, sharedVolumeFolder(subpath)])
+  const key = createHash('sha256').update(source).digest('hex')
+  return `/music/shared-volume/${key}`
+}
+
+export async function isMissingSharedVolumeFolder(
+  root: string,
+  subpath: string,
+): Promise<boolean> {
+  try {
+    const folder = await fs.stat(posix.join(root, sharedVolumeFolder(subpath)))
+    return !folder.isDirectory()
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return true
+    throw error
+  }
+}
+
 export function selectedSharedVolume(
-  store: Pick<StoreType, 'sharedVolumeId'> | null,
+  id: string | null | undefined,
   grants: readonly T.GrantedSharedVolume[],
 ): T.GrantedSharedVolume | null {
-  return grants.find((v) => v.id === store?.sharedVolumeId) ?? null
+  return grants.find((v) => v.id === id) ?? null
 }
 
-/** Whether the selected shared volume is no longer granted. */
-export function sharedVolumeRevoked(
-  store: Pick<StoreType, 'sharedVolumeId'> | null,
-  grants: readonly T.GrantedSharedVolume[],
-): boolean {
-  return !!store?.sharedVolumeId && !selectedSharedVolume(store, grants)
-}
-
-/** Whether Navidrome has a music source. An offline selected volume counts. */
+/** An offline selected volume counts. */
 export function hasMusicSource(
-  store: Pick<StoreType, 'mediaSources' | 'sharedVolumeId'> | null,
-  grants: readonly T.GrantedSharedVolume[],
+  sources: StoreType['mediaSources'] | undefined,
+  volume: T.GrantedSharedVolume | null,
 ): boolean {
-  return !!store?.mediaSources.length || !!selectedSharedVolume(store, grants)
+  return !!sources?.length || !!volume
 }
