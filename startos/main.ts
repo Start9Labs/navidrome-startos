@@ -12,6 +12,7 @@ import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
   hasMusicSource,
+  isMissingSharedVolumeFolder,
   selectedSharedVolume,
   sharedVolumeMusicPath,
   sharedVolumePath,
@@ -46,6 +47,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   // Granting, revoking, renaming or changing a shared volume re-runs main.
   const grants = await sdk.getSharedVolumes(effects).const()
+  const musicVolume = selectedSharedVolume(stored?.sharedVolumeId, grants)
 
   // Resolves to null when Multi-Scrobbler is absent or stopped; the env vars
   // below are then omitted rather than pointed at a fabricated address.
@@ -60,7 +62,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
         .const()
     : null
 
-  if (!hasMusicSource(stored, grants)) {
+  if (!hasMusicSource(mediaSources, musicVolume)) {
     throw new Error(i18n('No music source selected'))
   }
 
@@ -132,28 +134,44 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'navidrome-sub',
   )
 
-  const musicVolume = selectedSharedVolume(stored, grants)
-  const unavailable = new Set<string>()
+  const available: string[] = []
+  const unavailable: string[] = []
   for (const { id, name, readonly } of grants) {
     const outcome = await subcontainer.tryMountSharedVolume({
       id,
       mountpoint: sharedVolumePath(name),
       readonly,
     })
-    if (outcome.kind === 'unavailable') unavailable.add(name)
+    const names = outcome.kind === 'mounted' ? available : unavailable
+    names.push(name)
   }
+
+  let musicFolderIssue: string | null = null
   if (musicVolume) {
-    const outcome = await subcontainer.tryMountSharedVolume({
-      id: musicVolume.id,
-      mountpoint: sharedVolumeMusicPath,
-      subpath: sharedVolumeSubpath ?? null,
-      readonly: true,
-    })
-    if (outcome.kind === 'unavailable') unavailable.add(musicVolume.name)
+    const { id, name } = musicVolume
+    const subpath = sharedVolumeSubpath ?? null
+    const volumeMounted = available.includes(name)
+    const outcome = await subcontainer
+      .tryMountSharedVolume({
+        id,
+        mountpoint: sharedVolumeMusicPath(id, subpath),
+        subpath,
+        readonly: true,
+      })
+      .catch(async (error: unknown) => {
+        if (subpath && volumeMounted) {
+          const root = await subcontainer.subpath(sharedVolumePath(name))
+          if (await isMissingSharedVolumeFolder(root, subpath)) return null
+        }
+        throw error
+      })
+    if (outcome?.kind !== 'mounted' && volumeMounted) {
+      musicFolderIssue = i18n(
+        'Music folder not mounted on ${name}. Check the folder in Select Music Sources.',
+        { name },
+      )
+    }
   }
-  const available = grants
-    .map(({ name }) => name)
-    .filter((name) => !unavailable.has(name))
 
   return sdk.Daemons.of(effects)
     .addDaemon('navidrome', {
@@ -198,20 +216,25 @@ export const main = sdk.setupMain(async ({ effects }) => {
               display: i18n('Shared Volumes'),
               gracePeriod: 0,
               trigger: sdk.trigger.onceTrigger,
-              fn: () =>
-                unavailable.size
-                  ? {
-                      result: 'failure' as const,
-                      message: i18n('Not available: ${names}', {
-                        names: [...unavailable].join(', '),
-                      }),
-                    }
-                  : {
-                      result: 'success' as const,
-                      message: i18n('Available under /mnt/volumes: ${names}', {
-                        names: available.join(', '),
-                      }),
-                    },
+              fn: () => ({
+                result:
+                  unavailable.length || musicFolderIssue
+                    ? ('failure' as const)
+                    : ('success' as const),
+                message: [
+                  available.length &&
+                    i18n('Available under /mnt/volumes: ${names}', {
+                      names: available.join(', '),
+                    }),
+                  unavailable.length &&
+                    i18n('Not available: ${names}', {
+                      names: unavailable.join(', '),
+                    }),
+                  musicFolderIssue,
+                ]
+                  .filter(Boolean)
+                  .join('; '),
+              }),
             },
             requires: [],
           }

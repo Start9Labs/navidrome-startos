@@ -5,6 +5,7 @@ import { manifest as nextexplorerManifest } from 'nextexplorer-startos/startos/m
 import { store } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
+import { hasMusicSource, selectedSharedVolume } from '../utils'
 
 const { InputSpec, Value, Variants } = sdk
 
@@ -52,7 +53,7 @@ export const inputSpec = InputSpec.of({
   sharedVolume: Value.union({
     name: i18n('Shared Volume'),
     description: i18n(
-      "A StartOS shared volume to read music from. The chosen folder is mounted read-only and appears as the shared-volume folder in Navidrome's library. Only volumes Navidrome has access to can be chosen; give it access under Shared Volumes in StartOS.",
+      "A StartOS shared volume to read music from. The chosen folder is mounted read-only under shared-volume in Navidrome's library. Only volumes Navidrome has access to can be chosen; give it access under Shared Volumes in StartOS.",
     ),
     default: 'none',
     variants: Variants.of({
@@ -68,8 +69,7 @@ export const inputSpec = InputSpec.of({
             const current = await store.read((s) => s.sharedVolumeId).once()
             return {
               name: i18n('Volume'),
-              default:
-                (grants.find((v) => v.id === current) ?? grants[0])?.id ?? null,
+              default: selectedSharedVolume(current, grants)?.id ?? null,
               values: Object.fromEntries(grants.map((v) => [v.id, v.name])),
               disabled: grants.length
                 ? false
@@ -111,9 +111,6 @@ export const mediaSources = sdk.Action.withInput(
 
   async ({ effects }) => {
     const current = await store.read().const(effects)
-    const sharedVolumeValue = {
-      subfolder: current?.sharedVolumeSubpath ?? null,
-    }
     return {
       mediaSources: current?.mediaSources || [],
       nextexplorerSubpath: current?.nextexplorerSubpath || null,
@@ -121,12 +118,11 @@ export const mediaSources = sdk.Action.withInput(
       nextcloudSubpath: current?.nextcloudSubpath || null,
       // The volume itself is left to the select's default, which knows what is granted.
       sharedVolume: current?.sharedVolumeId
-        ? { selection: 'volume' as const, value: sharedVolumeValue }
-        : {
-            selection: 'none' as const,
-            value: {},
-            other: { volume: sharedVolumeValue },
-          },
+        ? {
+            selection: 'volume' as const,
+            value: { subfolder: current.sharedVolumeSubpath },
+          }
+        : { selection: 'none' as const, value: {} },
     }
   },
 
@@ -140,8 +136,9 @@ export const mediaSources = sdk.Action.withInput(
         : null
     const sharedVolumeSubpath = sharedVolume?.subfolder?.trim() || null
     const grant = sharedVolume
-      ? (await sdk.getSharedVolumes(effects).once()).find(
-          (v) => v.id === sharedVolume.volume,
+      ? selectedSharedVolume(
+          sharedVolume.volume,
+          await sdk.getSharedVolumes(effects).once(),
         )
       : null
 
@@ -152,7 +149,7 @@ export const mediaSources = sdk.Action.withInput(
         ),
       )
     }
-    if (!input.mediaSources.length && !grant) {
+    if (!hasMusicSource(input.mediaSources, grant)) {
       throw new Error(
         i18n('Select at least one music source, or a shared volume.'),
       )
