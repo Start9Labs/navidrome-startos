@@ -35,4 +35,5 @@ verified, tried, and decided belongs in the commit message and the PR body.
 ## This repo
 
 - **Read a dependency's volume id, host id or port from its `*-startos` npm package, never hardcode it.** A rename there then breaks the build instead of the runtime.
-- **Keep every `/music` mount read-only.** It is another service's data, scoped to a user-chosen subfolder.
+- **Keep every `/music` mount read-only.** It is another service's data, scoped to a user-chosen subfolder. A shared volume under `/mnt/volumes` follows its grant instead.
+- **Preserve `sharedVolumeMusicPath` for the same volume id and folder.** Changing it disconnects existing track paths; reusing it for a different source can transfer track history. Never change `sharedVolumePath`: other packages mount each volume at the same path.

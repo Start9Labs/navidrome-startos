@@ -5,14 +5,15 @@ import { manifest as nextexplorerManifest } from 'nextexplorer-startos/startos/m
 import { store } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
+import { hasMusicSource, selectedSharedVolume } from '../utils'
 
-const { InputSpec, Value } = sdk
+const { InputSpec, Value, Variants } = sdk
 
 export const inputSpec = InputSpec.of({
   mediaSources: Value.multiselect({
     name: i18n('Music Sources'),
     description: i18n(
-      "Where your music library is stored. Pick one or more; each is mounted read-only and appears as its own folder in Navidrome's library.\n- NextExplorer: a folder in one of NextExplorer's locations\n- FileBrowser Quantum: a folder in FileBrowser Quantum's storage\n- Nextcloud: a folder in a Nextcloud user's files",
+      "Where your music library is stored. Pick one or more, or a shared volume below; each is mounted read-only and appears as its own folder in Navidrome's library.\n- NextExplorer: a folder in one of NextExplorer's locations\n- FileBrowser Quantum: a folder in FileBrowser Quantum's storage\n- Nextcloud: a folder in a Nextcloud user's files",
     ),
     values: {
       nextexplorer: i18n('NextExplorer'),
@@ -20,7 +21,7 @@ export const inputSpec = InputSpec.of({
       nextcloud: i18n('Nextcloud'),
     },
     default: [],
-    minLength: 1,
+    minLength: null,
   }),
   nextexplorerSubpath: Value.text({
     name: i18n('NextExplorer Subfolder'),
@@ -49,6 +50,47 @@ export const inputSpec = InputSpec.of({
     default: null,
     placeholder: 'data/admin/files/Music',
   }),
+  sharedVolume: Value.union({
+    name: i18n('Shared Volume'),
+    description: i18n(
+      "A StartOS shared volume to read music from. The chosen folder is mounted read-only under shared-volume in Navidrome's library. Only volumes Navidrome has access to can be chosen; give it access under Shared Volumes in StartOS.",
+    ),
+    default: 'none',
+    variants: Variants.of({
+      none: {
+        name: i18n('None'),
+        spec: InputSpec.of({}),
+      },
+      volume: {
+        name: i18n('Shared volume'),
+        spec: InputSpec.of({
+          volume: Value.dynamicSelect(async ({ effects }) => {
+            const grants = await sdk.getSharedVolumes(effects).once()
+            const current = await store.read((s) => s.sharedVolumeId).once()
+            return {
+              name: i18n('Volume'),
+              default: selectedSharedVolume(current, grants)?.id ?? null,
+              values: Object.fromEntries(grants.map((v) => [v.id, v.name])),
+              disabled: grants.length
+                ? false
+                : i18n(
+                    'Navidrome has no access to a shared volume yet. Give it access under Shared Volumes in StartOS, then run this action again.',
+                  ),
+            }
+          }),
+          subfolder: Value.text({
+            name: i18n('Shared Volume Subfolder'),
+            description: i18n(
+              'Folder on the shared volume to scan for music, relative to its root (e.g. "music"). Leave blank to scan the whole volume.',
+            ),
+            required: false,
+            default: null,
+            placeholder: 'music',
+          }),
+        }),
+      },
+    }),
+  }),
 })
 
 export const mediaSources = sdk.Action.withInput(
@@ -56,7 +98,9 @@ export const mediaSources = sdk.Action.withInput(
 
   async ({ effects }) => ({
     name: i18n('Select Music Sources'),
-    description: i18n('Service(s) Navidrome uses to access your music library'),
+    description: i18n(
+      'Service(s) or shared volume Navidrome uses to access your music library',
+    ),
     warning: null,
     allowedStatuses: 'any',
     group: null,
@@ -72,6 +116,13 @@ export const mediaSources = sdk.Action.withInput(
       nextexplorerSubpath: current?.nextexplorerSubpath || null,
       filebrowserSubpath: current?.filebrowserSubpath || null,
       nextcloudSubpath: current?.nextcloudSubpath || null,
+      // The volume itself is left to the select's default, which knows what is granted.
+      sharedVolume: current?.sharedVolumeId
+        ? {
+            selection: 'volume' as const,
+            value: { subfolder: current.sharedVolumeSubpath },
+          }
+        : { selection: 'none' as const, value: {} },
     }
   },
 
@@ -79,6 +130,30 @@ export const mediaSources = sdk.Action.withInput(
     const nextexplorerSubpath = input.nextexplorerSubpath?.trim() || null
     const filebrowserSubpath = input.filebrowserSubpath?.trim() || null
     const nextcloudSubpath = input.nextcloudSubpath?.trim() || null
+    const sharedVolume =
+      input.sharedVolume.selection === 'volume'
+        ? input.sharedVolume.value
+        : null
+    const sharedVolumeSubpath = sharedVolume?.subfolder?.trim() || null
+    const grant = sharedVolume
+      ? selectedSharedVolume(
+          sharedVolume.volume,
+          await sdk.getSharedVolumes(effects).once(),
+        )
+      : null
+
+    if (sharedVolume && !grant) {
+      throw new Error(
+        i18n(
+          'Navidrome has no access to that shared volume. Give it access under Shared Volumes in StartOS, then run this action again.',
+        ),
+      )
+    }
+    if (!hasMusicSource(input.mediaSources, grant)) {
+      throw new Error(
+        i18n('Select at least one music source, or a shared volume.'),
+      )
+    }
 
     if (input.mediaSources.includes('nextexplorer') && !nextexplorerSubpath) {
       throw new Error(
@@ -142,11 +217,17 @@ export const mediaSources = sdk.Action.withInput(
       })
     }
 
+    if (grant && sharedVolumeSubpath) {
+      await checkSharedVolumeSubpathExists(effects, grant, sharedVolumeSubpath)
+    }
+
     await store.merge(effects, {
       mediaSources: input.mediaSources,
       nextexplorerSubpath,
       filebrowserSubpath,
       nextcloudSubpath,
+      sharedVolumeId: grant?.id ?? null,
+      sharedVolumeSubpath,
     })
   },
 )
@@ -174,11 +255,41 @@ async function checkSubpathExists(
       async () => {},
     )
   } catch {
-    throw new Error(
-      i18n(
-        'Could not find "${subpath}" in ${label}. Check the path and that it\'s installed, then try again.',
-        { label, subpath },
-      ),
-    )
+    throw subpathNotFound(label, subpath)
   }
+}
+
+// An offline volume cannot be checked and is accepted; the Shared Volumes
+// health check reports it.
+async function checkSharedVolumeSubpathExists(
+  effects: T.Effects,
+  grant: T.GrantedSharedVolume,
+  subpath: string,
+) {
+  try {
+    await sdk.SubContainer.withTemp(
+      effects,
+      { imageId: 'navidrome' },
+      null,
+      'check-subpath',
+      (sub) =>
+        sub.tryMountSharedVolume({
+          id: grant.id,
+          mountpoint: '/check',
+          subpath,
+          readonly: true,
+        }),
+    )
+  } catch {
+    throw subpathNotFound(grant.name, subpath)
+  }
+}
+
+function subpathNotFound(label: string, subpath: string) {
+  return new Error(
+    i18n(
+      'Could not find "${subpath}" in ${label}. Check the path and that it\'s installed, then try again.',
+      { label, subpath },
+    ),
+  )
 }
