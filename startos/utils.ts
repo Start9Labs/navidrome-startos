@@ -1,3 +1,9 @@
+import type { T } from '@start9labs/start-sdk'
+import { createHash } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import { posix } from 'node:path'
+import type { StoreType } from './fileModels/store.json'
+
 // Navidrome's web/API port — fixed by the upstream image (ND_PORT default), not user-configurable.
 export const uiPort = 4533
 
@@ -22,4 +28,51 @@ export function isValidGoDuration(value: string): boolean {
     if (seconds > MAX_GO_DURATION_SECONDS) return false
   }
   return true
+}
+
+// Every granted shared volume is mounted here under its name, as in the other
+// packages that use the volume. A rename moves it.
+export const sharedVolumePath = (name: string) => `/mnt/volumes/${name}`
+
+function sharedVolumeFolder(subpath: string | null): string {
+  return posix.normalize(`/${subpath ?? ''}`).replace(/\/$/, '')
+}
+
+// Navidrome track paths distinguish sources and survive volume renames.
+export function sharedVolumeMusicPath(
+  id: string,
+  subpath: string | null,
+): string {
+  const source = JSON.stringify([id, sharedVolumeFolder(subpath)])
+  const key = createHash('sha256').update(source).digest('hex').slice(0, 16)
+  return `/music/shared-volume/${key}`
+}
+
+export async function isMissingSharedVolumeFolder(
+  root: string,
+  subpath: string,
+): Promise<boolean> {
+  try {
+    const folder = await fs.stat(posix.join(root, sharedVolumeFolder(subpath)))
+    return !folder.isDirectory()
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return true
+    throw error
+  }
+}
+
+export function selectedSharedVolume(
+  id: string | null | undefined,
+  grants: readonly T.GrantedSharedVolume[],
+): T.GrantedSharedVolume | null {
+  return grants.find((v) => v.id === id) ?? null
+}
+
+/** An offline selected volume counts. */
+export function hasMusicSource(
+  sources: StoreType['mediaSources'] | undefined,
+  volume: T.GrantedSharedVolume | null,
+): boolean {
+  return !!sources?.length || !!volume
 }

@@ -1,13 +1,13 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '0.65.0:1',
+  version: '0.65.0:2',
   releaseNotes: {
-    en_US: `Runs the upstream Navidrome image unmodified again. The extra CA-store layer added for the eMudhra certificate-authority compromise is no longer needed: Navidrome 0.65.0's image already leaves out the compromised roots. Nothing changes for you.`,
-    es_ES: `Vuelve a usar la imagen oficial de Navidrome sin modificar. La capa adicional del almacén de certificados añadida por el compromiso de la autoridad de certificación eMudhra ya no es necesaria: la imagen de Navidrome 0.65.0 ya excluye las raíces comprometidas. No cambia nada para ti.`,
-    de_DE: `Nutzt wieder das unveränderte offizielle Navidrome-Image. Die zusätzliche Zertifikatsspeicher-Schicht, die wegen der Kompromittierung der Zertifizierungsstelle eMudhra hinzugefügt wurde, wird nicht mehr gebraucht: Das Image von Navidrome 0.65.0 enthält die kompromittierten Wurzelzertifikate bereits nicht mehr. Für dich ändert sich nichts.`,
-    pl_PL: `Ponownie używa niezmodyfikowanego oficjalnego obrazu Navidrome. Dodatkowa warstwa magazynu certyfikatów, dodana z powodu przejęcia urzędu certyfikacji eMudhra, nie jest już potrzebna: obraz Navidrome 0.65.0 nie zawiera już przejętych certyfikatów głównych. Dla ciebie nic się nie zmienia.`,
-    fr_FR: `Utilise de nouveau l’image officielle de Navidrome sans modification. La couche supplémentaire du magasin de certificats, ajoutée suite à la compromission de l’autorité de certification eMudhra, n’est plus nécessaire : l’image de Navidrome 0.65.0 exclut déjà les racines compromises. Rien ne change pour vous.`,
+    en_US: `Navidrome can read music from a StartOS shared volume. Give Navidrome access to a volume in StartOS, then choose it and a folder on it in Select Music Sources; the folder appears in Navidrome's library, and renaming the volume keeps your play counts, ratings and playlists. Requires StartOS 0.4.3 or later.`,
+    es_ES: `Navidrome puede leer música de un volumen compartido de StartOS. Dale acceso a Navidrome a un volumen en StartOS y después elígelo, junto con una carpeta, en Seleccionar Fuentes de Música; la carpeta aparece en la biblioteca de Navidrome, y cambiar el nombre del volumen conserva tus reproducciones, valoraciones y listas. Requiere StartOS 0.4.3 o posterior.`,
+    de_DE: `Navidrome kann Musik von einem geteilten StartOS-Volume lesen. Gib Navidrome in StartOS Zugriff auf ein Volume und wähle es dann samt Ordner unter Musikquellen auswählen; der Ordner erscheint in der Bibliothek von Navidrome, und ein Umbenennen des Volumes behält deine Wiedergabezähler, Bewertungen und Playlists. Erfordert StartOS 0.4.3 oder neuer.`,
+    pl_PL: `Navidrome może odczytywać muzykę z woluminu współdzielonego StartOS. Przyznaj Navidrome dostęp do woluminu w StartOS, a następnie wybierz go wraz z folderem w Wybierz źródła muzyki; folder pojawi się w bibliotece Navidrome, a zmiana nazwy woluminu zachowuje liczniki odtworzeń, oceny i playlisty. Wymaga StartOS 0.4.3 lub nowszego.`,
+    fr_FR: `Navidrome peut lire la musique d’un volume partagé StartOS. Donnez à Navidrome l’accès à un volume dans StartOS, puis choisissez-le avec un dossier dans Sélectionner les sources de musique ; le dossier apparaît dans la bibliothèque de Navidrome, et renommer le volume conserve vos compteurs d’écoute, notes et playlists. Nécessite StartOS 0.4.3 ou ultérieur.`,
   },
   migrations: {
     up: async ({ effects }) => {},
