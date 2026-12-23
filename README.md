@@ -12,7 +12,7 @@
 [Navidrome](https://github.com/navidrome/navidrome) is a self-hosted music streaming server with a web player and a Subsonic-compatible API. The one structural difference on StartOS is that Navidrome never owns the music library: `/music` is assembled from read-only mounts of another installed service's data or of a StartOS shared volume.
 
 - **Upstream repo:** <https://github.com/navidrome/navidrome>
-- **Wrapper repo:** <https://github.com/Start9-Community/navidrome-startos>
+- **Wrapper repo:** <https://github.com/Start9Labs/navidrome-startos>
 
 ---
 

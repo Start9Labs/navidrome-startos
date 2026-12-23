@@ -14,8 +14,8 @@ export const manifest = setupManifest({
   sharedVolumes: true,
   images: {
     navidrome: {
-      // Confirmed amd64 + arm64 present 2026-11-30.
-      source: { dockerTag: 'deluan/navidrome:0.65.0' },
+      // Confirmed amd64 + arm64 present 2026-12-23.
+      source: { dockerTag: 'deluan/navidrome:0.66.0' },
       arch: ['x86_64', 'aarch64'],
     },
   },
